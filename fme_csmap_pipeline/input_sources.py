@@ -18,6 +18,7 @@ DEFAULTS = dict(input_type='raster', recursive=True, normalize_rasters=False,
     input_crs='', vertical_reference='', text_delimiter='comma', text_encoding='utf-8-sig',
     text_skip_rows=1, text_columns=[1,2,3], text_axis_order='east_north',
     text_mode='grid', text_grid_cell=1.0, point_method='idw', point_radius=2.0,
+    point_radius_mode="manual",
     lidar_mode='classified', ground_classes=[2], pdal_path='', point_tile_size=512,
     forest_axis_order='north_east', forest_grid_cell='auto',
     forest_lem_coordinate_scale='auto', forest_nodata=-9999.0,
@@ -39,7 +40,42 @@ def say(feedback, text):
     else: print(text, flush=True)
 
 
+def point_radius_record(c):
+    """Keep the saved manual value separate from the actual PDAL radius.
+
+    Missing mode is the legacy API/JSON contract (manual, default 2 m).
+    Only LAS/LAZ and irregular text points use this radius.
+    """
+    mode = c.get("point_radius_mode", "manual")
+    if mode not in ("auto", "manual"):
+        raise ValueError("point_radius_mode must be auto or manual")
+    applied = c["input_type"] == "lidar" or (
+        c["input_type"] == "text" and c["text_mode"] == "points"
+    )
+    cell = c.get("cell_size")
+    radius = None
+    if applied:
+        if isinstance(cell, bool) or not isinstance(cell, (int, float)) or not math.isfinite(cell) or cell <= 0:
+            raise ValueError("cell_size must be finite and positive")
+        radius = cell * math.sqrt(2.0) if mode == "auto" else c.get("point_radius", 2.0)
+        if isinstance(radius, bool) or not isinstance(radius, (int, float)) or not math.isfinite(radius) or radius <= 0:
+            raise ValueError("Effective point radius must be finite and positive")
+    return dict(mode=mode, applied=applied, cell_size_m=cell,
+                effective_radius_m=radius)
+
+
+def point_radius_summary(c):
+    record = point_radius_record(c)
+    if not record["applied"]:
+        return "Point DEM radius: not applicable"
+    return (f"Point DEM radius ({record['mode']}): "
+            f"{record['effective_radius_m']:.12g} m "
+            f"(output cell {record['cell_size_m']:.12g} m)")
+
+
 def validate_input(c):
+    if c.get("point_radius_mode", "manual") not in ("auto", "manual"):
+        raise ValueError("point_radius_mode must be auto or manual")
     if c['input_type'] not in EXTENSIONS:
         raise ValueError('input_type: raster, gsi, text, lidar or forest')
     for key in ('recursive','normalize_rasters'):
@@ -294,10 +330,11 @@ def normalize_gsi_groups(paths,work,c,gdal,osr,feedback=None):
 
 def prepare_inputs(c,work,gdal,osr,feedback=None):
     if c['input_type']=='raster' and not c['normalize_rasters'] and not c['input_crs']:
-        return c, {'mode':'raster_passthrough'}
+        return c, {'mode':'raster_passthrough', 'point_radius':point_radius_record(c)}
     work=Path(work);work.mkdir(parents=True,exist_ok=False)
     report={'status':'running','input_type':c['input_type'],'sources':[],
-            'vertical_reference':c['vertical_reference'],'vertical_conversion':False}
+            'vertical_reference':c['vertical_reference'],'vertical_conversion':False,
+            'point_radius':point_radius_record(c)}
     reportpath=work/'input_report.json'
     def save():reportpath.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     save();outputs=[];ordinal=0

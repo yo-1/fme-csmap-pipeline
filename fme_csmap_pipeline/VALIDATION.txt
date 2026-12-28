@@ -108,3 +108,6 @@ v0.9.0 σの指定方式（m／px）、モザイクのログ表記 (2026-10-04):
   図郭GeoTIFF・XYZタイル計100ラスタの寸法・ジオトランスフォーム・画素値が全一致（差0）。
   run.jsonのsettingsの差は新キーnodata_edge_modeのみ。
 - 未確認：Windows・FME実機での実行、ラスター以外の同梱設定（GSI・LAS・テキスト・森林）での比較。
+
+2026-12-28 補間半径 auto/manual 改修（未リリース）
+Linux GDAL 3.10.3 / Python 3.13.5 / NumPy 2.2.4 / SciPy 1.15.3。全107件：105成功、2スキップ、失敗0。旧JSONとCLI上書き、PDAL writer/halo設定を確認。スキップ：PDAL実点群2件。Windows/FME実機、実PDALは未確認。

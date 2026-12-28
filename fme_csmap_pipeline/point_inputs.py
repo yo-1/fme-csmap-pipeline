@@ -8,9 +8,9 @@ import shutil
 import subprocess
 import time
 try:
-    from .input_sources import cancelled, say, crs_of, text_rows, NODATA
+    from .input_sources import cancelled, say, crs_of, text_rows, NODATA, point_radius_record
 except ImportError:
-    from input_sources import cancelled, say, crs_of, text_rows, NODATA
+    from input_sources import cancelled, say, crs_of, text_rows, NODATA, point_radius_record
 
 
 def executable(c):
@@ -123,10 +123,19 @@ def inspect_sources(c,work,exe,osr,feedback):
     return records,staged
 
 
+def point_halo(c):
+    cell = c["cell_size"]
+    radius = point_radius_record(c)["effective_radius_m"]
+    extra = 2 * c["smrf_window"] if (
+        c["input_type"] == "lidar" and c["lidar_mode"] == "auto"
+    ) else 0
+    return math.ceil((radius + extra) / cell) + 2
+
+
 def build_pipeline(records,bounds,c,destination,classified_path=None):
     """Explicit tags keep independent reader branches from inheriting each other."""
     cell=c['cell_size'];auto=c['input_type']=='lidar' and c['lidar_mode']=='auto'
-    halo=math.ceil((c['point_radius']+(2*c['smrf_window'] if auto else 0))/cell)+2
+    halo=point_halo(c)
     west,south,east,north=bounds
     extended=(west-halo*cell,south-halo*cell,east+halo*cell,north+halo*cell)
     crop=f'([{extended[0]},{extended[2]}],[{extended[1]},{extended[3]}])'
@@ -160,7 +169,7 @@ def build_pipeline(records,bounds,c,destination,classified_path=None):
     pipeline.append(dict(type='writers.gdal',filename=str(destination),inputs=tags,
         resolution=cell,origin_x=extended[0],origin_y=extended[1],
         width=round((east-west)/cell)+2*halo,height=round((north-south)/cell)+2*halo,
-        radius=c['point_radius'],output_type=c['point_method'],window_size=0,nodata=NODATA,
+        radius=point_radius_record(c)['effective_radius_m'],output_type=c['point_method'],window_size=0,nodata=NODATA,
         data_type='float',gdaldriver='GTiff',gdalopts='TILED=YES,COMPRESS=DEFLATE,BIGTIFF=IF_SAFER',
         override_srs=c['target_crs'],allow_empty=True))
     return {'pipeline':pipeline},halo
@@ -190,7 +199,7 @@ def points_to_rasters(c,work,gdal,osr,feedback=None):
     mosaic_pixels=(max(xs)-min(xs)+1)*(max(ys)-min(ys)+1)*size*size
     if mosaic_pixels>c['max_pixels']:raise ValueError('Point output mosaic exceeds max_pixels; reduce region or use coarser cells')
     auto=c['input_type']=='lidar' and c['lidar_mode']=='auto'
-    buffer=(math.ceil((c['point_radius']+(2*c['smrf_window'] if auto else 0))/cell)+2)*cell
+    buffer=point_halo(c)*cell
     if (size+2*math.ceil(buffer/cell))**2>c['max_input_pixels']:
         raise ValueError('Buffered point block exceeds max_input_pixels')
     outputs=[];empty=0
@@ -260,5 +269,5 @@ def points_to_rasters(c,work,gdal,osr,feedback=None):
             except OSError:pass
     return outputs,dict(sources=records,pdal_version=version.strip(),blocks=len(indices),empty_blocks=empty,
         classification_mode=c['lidar_mode'] if c['input_type']=='lidar' else 'text_ground_points',
-        interpolation=c['point_method'],radius_m=c['point_radius'],fallback_fill=False,
+        interpolation=c['point_method'],radius_m=point_radius_record(c)['effective_radius_m'],fallback_fill=False,
         note='Auto-classified LAZ blocks contain overlapping buffers; inspect before use. Original point files are unchanged.')

@@ -20,7 +20,8 @@ from map_sheets import dimensions, cut_sheets, intersecting_sheets
 VERSION = "0.9.0"
 from xyz_tiles import DEFAULTS as XYZ_DEFAULTS, validate_xyz, write_xyz
 
-from input_sources import DEFAULTS as INPUT_DEFAULTS, validate_input, discover, prepare_inputs
+from input_sources import (DEFAULTS as INPUT_DEFAULTS, validate_input, discover, prepare_inputs,
+                           point_radius_record, point_radius_summary)
 
 NODATA = -999999.0
 COLOR_DEFAULTS = dict(
@@ -430,6 +431,7 @@ def read_config(path, overrides=None):
     for key in ("cell_size", "curvature_limit", "slope_max"):
         if not math.isfinite(c[key]) or c[key] <= 0:
             raise ValueError(f"{key} must be finite and positive")
+    point_radius_record(c)
     if c["sigma_unit"] not in SIGMA_UNITS:
         raise ValueError(f"sigma_unit must be one of {SIGMA_UNITS}")
     for key in ("sigma_m", "sigma_px"):
@@ -659,12 +661,13 @@ def run(c):
     out = Path(c["output_dir"])
     out.mkdir(parents=True, exist_ok=False)
     manifest = dict(status="running", algorithm_version=VERSION, settings=c,
-        rendering=rendering_settings(c),
+        rendering=rendering_settings(c), point_radius=point_radius_record(c),
         sources=records, python=sys.version, numpy=np.__version__, scipy=scipy.__version__,
         gdal=gdal.VersionInfo("RELEASE_NAME"), overlap_priority="later valid input wins")
     def save():
         (out/"run.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     save()
+    print(point_radius_summary(c), flush=True)
     try:
         manifest["stage"] = "input_conversion"
         save()
@@ -727,6 +730,9 @@ def main():
     parser.add_argument('--output-dir', type=Path)
     parser.add_argument('--lidar-mode', choices=['classified','ground_only','auto'])
     parser.add_argument('--pdal', type=Path)
+    parser.add_argument('--point-radius-mode', choices=['auto','manual'],
+                        help='auto: cell_size * sqrt(2); manual: point_radius in metres')
+    parser.add_argument('--point-radius', type=float, help='Manual radius in metres')
     args = parser.parse_args()
     overrides = {}
     for attr,key in [('input_type','input_type'),('input_crs','input_crs'),('lidar_mode','lidar_mode')]:
@@ -736,6 +742,12 @@ def main():
     if args.input_file is not None:overrides['inputs']=[str(path.resolve()) for path in args.input_file]
     if args.output_dir is not None:overrides['output_dir']=str(args.output_dir.resolve())
     if args.pdal is not None:overrides['pdal_path']=str(args.pdal.resolve())
+    if args.point_radius is not None:
+        overrides['point_radius']=args.point_radius
+        # An explicit numeric CLI override implies manual unless mode supplied.
+        overrides['point_radius_mode']='manual'
+    if args.point_radius_mode is not None:
+        overrides['point_radius_mode']=args.point_radius_mode
     run(read_config(args.config.resolve(),overrides))
 
 

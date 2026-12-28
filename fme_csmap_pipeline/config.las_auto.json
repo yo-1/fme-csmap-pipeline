@@ -57,6 +57,7 @@
   "recursive": true,
   "vertical_reference": "",
   "lidar_mode": "auto",
+  "point_radius_mode": "auto",
   "point_radius": 2,
   "max_points_auto": 10000000,
   "smrf_cell": 1,

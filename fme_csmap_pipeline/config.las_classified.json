@@ -61,6 +61,7 @@
     2
   ],
   "point_method": "idw",
+  "point_radius_mode": "auto",
   "point_radius": 2,
   "pdal_path": "",
   "point_tile_size": 512,

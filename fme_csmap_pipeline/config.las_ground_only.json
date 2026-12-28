@@ -57,6 +57,7 @@
   "recursive": true,
   "vertical_reference": "",
   "lidar_mode": "ground_only",
+  "point_radius_mode": "auto",
   "point_radius": 2,
   "stretch_mode": "nagano_reference"
 }
