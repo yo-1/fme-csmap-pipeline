@@ -58,6 +58,7 @@
   "vertical_reference": "",
   "input_crs": "EPSG:6677",
   "text_mode": "points",
+  "point_radius_mode": "auto",
   "point_radius": 2,
   "point_method": "idw",
   "text_skip_rows": 1,
